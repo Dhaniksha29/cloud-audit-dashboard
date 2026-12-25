@@ -1,0 +1,19 @@
+services:
+  auditor:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      DATABASE_URL: sqlite:////data/audit.db
+    volumes:
+      # The read-only mount still permits Docker API calls that change the host.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - audit-data:/data
+
+  demo-web:
+    image: nginx:latest
+    ports:
+      - "127.0.0.1:8080:80"
+
+volumes:
+  audit-data:

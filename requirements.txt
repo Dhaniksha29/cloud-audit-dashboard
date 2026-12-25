@@ -1,0 +1,4 @@
+fastapi[standard]
+docker==7.2.0
+sqlalchemy
+pydantic

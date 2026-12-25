@@ -1,0 +1,1106 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Cloud Audit Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <script>
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: [
+                "Inter",
+                "ui-sans-serif",
+                "system-ui",
+                "-apple-system",
+                "BlinkMacSystemFont",
+                "Segoe UI",
+                "Roboto",
+                "sans-serif",
+              ],
+              mono: [
+                "ui-monospace",
+                "SFMono-Regular",
+                "Menlo",
+                "Monaco",
+                "Consolas",
+                "Liberation Mono",
+                "monospace",
+              ],
+            },
+          },
+        },
+      };
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+      body {
+        background-color: #0b1120;
+        color: #e2e8f0;
+      }
+      .tabular-nums {
+        font-variant-numeric: tabular-nums;
+      }
+      /* Subtle custom scrollbars for table & alerts strip */
+      ::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+      }
+      ::-webkit-scrollbar-track {
+        background: #0b1120;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: #1e293b;
+        border-radius: 4px;
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background: #334155;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      .animate-spin-slow {
+        animation: spin 0.9s linear infinite;
+      }
+    </style>
+  </head>
+  <body class="min-h-screen antialiased selection:bg-sky-500/30 selection:text-sky-100">
+    <!-- Top Bar -->
+    <header class="sticky top-0 z-20 border-b border-slate-800/80 bg-[#0b1120]/90 backdrop-blur-md">
+      <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
+        <div class="flex items-center gap-3">
+          <div class="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-900 text-sky-400">
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3l7 4v5c0 4.5-3 8.1-7 9-4-.9-7-4.5-7-9V7l7-4z"></path>
+              <path d="M9 12l2 2 4-4"></path>
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-base font-semibold tracking-tight text-slate-100 sm:text-lg">Cloud Audit Dashboard</h1>
+            <p class="text-xs text-slate-400">Docker security, cost efficiency, and runtime posture</p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3">
+          <span id="status-pill" class="inline-flex items-center gap-1.5 rounded-full border border-slate-700/80 bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-300">
+            <span id="status-dot" class="h-1.5 w-1.5 rounded-full bg-slate-500"></span>
+            <span id="status-text">Connecting</span>
+          </span>
+          <span id="last-updated" class="text-xs text-slate-500 tabular-nums">Waiting for data</span>
+          <button
+            id="rescan-btn"
+            type="button"
+            class="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-800/90 px-3.5 py-2 text-xs font-medium text-slate-100 transition hover:border-slate-600 hover:bg-slate-700/80 focus:outline-none focus:ring-2 focus:ring-sky-500/40 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <svg id="rescan-icon" class="h-3.5 w-3.5 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36"></path>
+              <polyline points="21 3 21 9 15 9"></polyline>
+            </svg>
+            <span id="rescan-label">Rescan Now</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <!-- Error / Offline Banner -->
+      <div
+        id="error-banner"
+        class="hidden items-start justify-between gap-3 rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200"
+        role="alert"
+      >
+        <div class="flex items-start gap-2.5">
+          <svg class="mt-0.5 h-4 w-4 shrink-0 text-rose-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="12" y1="8" x2="12" y2="12"></line>
+            <line x1="12" y1="16" x2="12.01" y2="16"></line>
+          </svg>
+          <div>
+            <p id="error-title" class="font-medium text-rose-100">Unable to reach backend</p>
+            <p id="error-message" class="mt-0.5 text-xs text-rose-200/80"></p>
+          </div>
+        </div>
+        <button id="dismiss-error" type="button" class="rounded p-1 text-rose-300/80 transition hover:bg-rose-500/20 hover:text-rose-100" aria-label="Dismiss error">
+          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <!-- KPI Overview Row -->
+      <section aria-label="Overview metrics" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <!-- Grade & Score -->
+        <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-5">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Health Score</p>
+              <div class="mt-2 flex items-baseline gap-1">
+                <span id="kpi-score" class="text-3xl font-semibold tracking-tight text-slate-100 tabular-nums">—</span>
+                <span class="text-xs font-medium text-slate-500">/100</span>
+              </div>
+            </div>
+            <span id="kpi-grade" class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-800 text-lg font-bold text-slate-300">—</span>
+          </div>
+          <div class="mt-3.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+            <div id="kpi-score-bar" class="h-full rounded-full bg-slate-500 transition-all duration-300" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- Running Containers -->
+        <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-5">
+          <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Running Containers</p>
+          <p id="kpi-containers" class="mt-2 text-3xl font-semibold tracking-tight text-slate-100 tabular-nums">—</p>
+          <p id="kpi-containers-sub" class="mt-3 text-xs text-slate-500">Active workloads</p>
+        </div>
+
+        <!-- Critical Count -->
+        <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-5">
+          <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Critical Findings</p>
+          <p id="kpi-critical" class="mt-2 text-3xl font-semibold tracking-tight text-slate-100 tabular-nums">—</p>
+          <p class="mt-3 text-xs text-slate-500">High-priority security risks</p>
+        </div>
+
+        <!-- Warning Count -->
+        <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-5">
+          <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Warnings</p>
+          <p id="kpi-warnings" class="mt-2 text-3xl font-semibold tracking-tight text-slate-100 tabular-nums">—</p>
+          <p class="mt-3 text-xs text-slate-500">Config &amp; cost checks</p>
+        </div>
+
+        <!-- Memory Used vs Allocated -->
+        <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-5 sm:col-span-2 lg:col-span-1">
+          <p class="text-xs font-medium uppercase tracking-wider text-slate-400">Memory Usage</p>
+          <div class="mt-2 flex items-baseline gap-1.5">
+            <span id="kpi-mem-used" class="text-2xl font-semibold tracking-tight text-slate-100 tabular-nums">—</span>
+            <span id="kpi-mem-alloc" class="text-xs text-slate-400 tabular-nums">/ — MB</span>
+          </div>
+          <div class="mt-3.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+            <div id="kpi-mem-bar" class="h-full rounded-full bg-sky-500 transition-all duration-300" style="width: 0%"></div>
+          </div>
+          <p id="kpi-mem-sub" class="mt-2 text-[11px] text-slate-500 tabular-nums">Used vs allocated limit</p>
+        </div>
+      </section>
+
+      <!-- Telemetry Controls & Charts -->
+      <section aria-label="Container telemetry" class="space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-sm font-semibold text-slate-100">Runtime Telemetry</h2>
+            <p class="text-xs text-slate-400">Last 30 samples per container · Auto-refreshes every 20s</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <label for="container-filter" class="text-xs font-medium text-slate-400">Container</label>
+            <select
+              id="container-filter"
+              class="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/30"
+            >
+              <option value="">All containers</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <!-- CPU Line Chart -->
+          <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-5">
+            <div class="mb-4 flex items-center justify-between">
+              <div>
+                <h3 class="text-sm font-medium text-slate-200">CPU Utilization (%)</h3>
+                <p class="text-xs text-slate-500">Time series formatted to local time</p>
+              </div>
+              <span id="cpu-sample-count" class="text-[11px] text-slate-500 tabular-nums"></span>
+            </div>
+            <div class="relative h-64">
+              <canvas id="cpu-chart" class="h-full w-full"></canvas>
+              <div id="cpu-empty" class="absolute inset-0 hidden flex-col items-center justify-center rounded-lg border border-dashed border-slate-800 bg-slate-900/80 text-center">
+                <p class="text-sm font-medium text-slate-300">No CPU metrics available</p>
+                <p class="mt-1 text-xs text-slate-500">Start a container or trigger a rescan to begin collecting samples.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Memory Bar Chart -->
+          <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-5">
+            <div class="mb-4 flex items-center justify-between">
+              <div>
+                <h3 class="text-sm font-medium text-slate-200">Memory Used vs Allocated (MB)</h3>
+                <p class="text-xs text-slate-500">Latest snapshot per container</p>
+              </div>
+              <span id="mem-note" class="text-[11px] text-slate-500"></span>
+            </div>
+            <div class="relative h-64">
+              <canvas id="memory-chart" class="h-full w-full"></canvas>
+              <div id="memory-empty" class="absolute inset-0 hidden flex-col items-center justify-center rounded-lg border border-dashed border-slate-800 bg-slate-900/80 text-center">
+                <p class="text-sm font-medium text-slate-300">No memory data available</p>
+                <p class="mt-1 text-xs text-slate-500">Memory bars will appear once running containers report stats.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Anomaly Alerts Strip -->
+      <section aria-label="Recent anomaly alerts" class="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+        <div class="mb-3 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <svg class="h-4 w-4 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+              <line x1="12" y1="9" x2="12" y2="13"></line>
+              <line x1="12" y1="17" x2="12.01" y2="17"></line>
+            </svg>
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-300">Recent Anomaly Alerts</h2>
+          </div>
+          <span id="alerts-count" class="rounded-full border border-slate-700/80 bg-slate-800/80 px-2 py-0.5 text-[11px] font-medium text-slate-400 tabular-nums">0</span>
+        </div>
+        <div id="alerts-strip" class="flex gap-3 overflow-x-auto pb-1">
+          <p class="text-xs text-slate-500">No anomalies detected in the recent window.</p>
+        </div>
+      </section>
+
+      <!-- Findings Table -->
+      <section aria-label="Audit findings" class="overflow-hidden rounded-xl border border-slate-800 bg-slate-900/70">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-5 py-4">
+          <div>
+            <h2 class="text-sm font-semibold text-slate-100">Audit Findings</h2>
+            <p class="text-xs text-slate-400">Latest security, configuration, and cost checks with copyable fixes</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <div class="inline-flex rounded-lg border border-slate-800 bg-slate-950/60 p-0.5 text-xs" role="group" aria-label="Filter findings by severity">
+              <button type="button" data-sev="" class="sev-filter rounded-md bg-slate-800 px-2.5 py-1 font-medium text-slate-100 transition">All</button>
+              <button type="button" data-sev="CRITICAL" class="sev-filter rounded-md px-2.5 py-1 font-medium text-slate-400 transition hover:text-slate-200">Critical</button>
+              <button type="button" data-sev="WARNING" class="sev-filter rounded-md px-2.5 py-1 font-medium text-slate-400 transition hover:text-slate-200">Warning</button>
+            </div>
+            <span id="findings-count" class="ml-1 text-xs text-slate-500 tabular-nums">0 items</span>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="min-w-full divide-y divide-slate-800/80 text-left text-sm">
+            <thead class="bg-slate-950/50 text-[11px] font-medium uppercase tracking-wider text-slate-400">
+              <tr>
+                <th scope="col" class="px-5 py-3">Container</th>
+                <th scope="col" class="px-5 py-3">Severity</th>
+                <th scope="col" class="px-5 py-3">Category</th>
+                <th scope="col" class="px-5 py-3">Issue</th>
+                <th scope="col" class="px-5 py-3">Remediation</th>
+              </tr>
+            </thead>
+            <tbody id="findings-tbody" class="divide-y divide-slate-800/60">
+              <tr>
+                <td colspan="5" class="px-5 py-10 text-center text-xs text-slate-500">Loading findings…</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <footer class="flex flex-wrap items-center justify-between gap-2 pb-4 text-xs text-slate-600">
+        <span>Cloud Audit Dashboard</span>
+        <span>All timestamps converted from UTC to local browser time</span>
+      </footer>
+    </main>
+
+    <script>
+      "use strict";
+
+      const REFRESH_INTERVAL_MS = 20000;
+      const SERIES_COLORS = [
+        "#38bdf8", // sky-400
+        "#a78bfa", // violet-400
+        "#34d399", // emerald-400
+        "#fbbf24", // amber-400
+        "#fb7185", // rose-400
+        "#94a3b8", // slate-400
+        "#2dd4bf", // teal-400
+        "#60a5fa", // blue-400
+      ];
+
+      const state = {
+        selectedContainer: "",
+        severityFilter: "",
+        knownContainers: [],
+        latestOverview: null,
+        latestFindings: [],
+        cpuChart: null,
+        memoryChart: null,
+        isScanning: false,
+        isRefreshing: false,
+        lastError: null,
+      };
+
+      const el = {
+        statusPill: document.getElementById("status-pill"),
+        statusDot: document.getElementById("status-dot"),
+        statusText: document.getElementById("status-text"),
+        lastUpdated: document.getElementById("last-updated"),
+        rescanBtn: document.getElementById("rescan-btn"),
+        rescanIcon: document.getElementById("rescan-icon"),
+        rescanLabel: document.getElementById("rescan-label"),
+        errorBanner: document.getElementById("error-banner"),
+        errorTitle: document.getElementById("error-title"),
+        errorMessage: document.getElementById("error-message"),
+        dismissError: document.getElementById("dismiss-error"),
+        kpiScore: document.getElementById("kpi-score"),
+        kpiGrade: document.getElementById("kpi-grade"),
+        kpiScoreBar: document.getElementById("kpi-score-bar"),
+        kpiContainers: document.getElementById("kpi-containers"),
+        kpiContainersSub: document.getElementById("kpi-containers-sub"),
+        kpiCritical: document.getElementById("kpi-critical"),
+        kpiWarnings: document.getElementById("kpi-warnings"),
+        kpiMemUsed: document.getElementById("kpi-mem-used"),
+        kpiMemAlloc: document.getElementById("kpi-mem-alloc"),
+        kpiMemBar: document.getElementById("kpi-mem-bar"),
+        kpiMemSub: document.getElementById("kpi-mem-sub"),
+        containerFilter: document.getElementById("container-filter"),
+        cpuCanvas: document.getElementById("cpu-chart"),
+        cpuEmpty: document.getElementById("cpu-empty"),
+        cpuSampleCount: document.getElementById("cpu-sample-count"),
+        memCanvas: document.getElementById("memory-chart"),
+        memEmpty: document.getElementById("memory-empty"),
+        memNote: document.getElementById("mem-note"),
+        alertsStrip: document.getElementById("alerts-strip"),
+        alertsCount: document.getElementById("alerts-count"),
+        findingsTbody: document.getElementById("findings-tbody"),
+        findingsCount: document.getElementById("findings-count"),
+      };
+
+      // Parse naive UTC ISO strings from SQLite as UTC by appending 'Z' when no offset exists.
+      function parseUtcTimestamp(ts) {
+        if (!ts) return null;
+        const raw = String(ts).trim();
+        const hasZone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw);
+        const date = new Date(hasZone ? raw : `${raw}Z`);
+        return Number.isNaN(date.getTime()) ? null : date;
+      }
+
+      function formatLocalTime(ts, includeSeconds = true) {
+        const d = parseUtcTimestamp(ts);
+        if (!d) return "—";
+        return d.toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+          ...(includeSeconds ? { second: "2-digit" } : {}),
+        });
+      }
+
+      function formatLocalDateTime(ts) {
+        const d = parseUtcTimestamp(ts);
+        if (!d) return "—";
+        return d.toLocaleString([], {
+          month: "short",
+          day: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+        });
+      }
+
+      function formatNumber(n, decimals = 1) {
+        const num = Number(n);
+        if (!Number.isFinite(num)) return "0";
+        return num.toLocaleString(undefined, {
+          minimumFractionDigits: decimals,
+          maximumFractionDigits: decimals,
+        });
+      }
+
+      function showError(title, message) {
+        el.errorTitle.textContent = title;
+        el.errorMessage.textContent = message;
+        el.errorBanner.classList.remove("hidden");
+        el.errorBanner.classList.add("flex");
+      }
+
+      function hideError() {
+        el.errorBanner.classList.add("hidden");
+        el.errorBanner.classList.remove("flex");
+      }
+
+      function setStatus(kind, text) {
+        const styles = {
+          online: {
+            pill: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
+            dot: "bg-emerald-400",
+          },
+          empty: {
+            pill: "border-slate-700 bg-slate-800/80 text-slate-300",
+            dot: "bg-slate-400",
+          },
+          error: {
+            pill: "border-rose-500/30 bg-rose-500/10 text-rose-300",
+            dot: "bg-rose-400",
+          },
+        };
+        const style = styles[kind] || styles.empty;
+        el.statusPill.className = `inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${style.pill}`;
+        el.statusDot.className = `h-1.5 w-1.5 rounded-full ${style.dot}`;
+        el.statusText.textContent = text;
+      }
+
+      function gradeStyles(grade) {
+        switch (grade) {
+          case "A":
+            return {
+              badge: "border-emerald-500/40 bg-emerald-500/15 text-emerald-300",
+              bar: "bg-emerald-500",
+            };
+          case "B":
+            return {
+              badge: "border-sky-500/40 bg-sky-500/15 text-sky-300",
+              bar: "bg-sky-500",
+            };
+          case "C":
+            return {
+              badge: "border-amber-500/40 bg-amber-500/15 text-amber-300",
+              bar: "bg-amber-500",
+            };
+          case "D":
+            return {
+              badge: "border-orange-500/40 bg-orange-500/15 text-orange-300",
+              bar: "bg-orange-500",
+            };
+          case "F":
+            return {
+              badge: "border-rose-500/40 bg-rose-500/15 text-rose-300",
+              bar: "bg-rose-500",
+            };
+          default:
+            return {
+              badge: "border-slate-700 bg-slate-800 text-slate-300",
+              bar: "bg-slate-500",
+            };
+        }
+      }
+
+      function renderOverview(data) {
+        state.latestOverview = data;
+        const score = Number.isFinite(Number(data.score)) ? Number(data.score) : 0;
+        const grade = data.grade || "—";
+        const gStyle = gradeStyles(grade);
+
+        el.kpiScore.textContent = String(score);
+        el.kpiGrade.textContent = grade;
+        el.kpiGrade.className = `inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border text-lg font-bold ${gStyle.badge}`;
+        el.kpiScoreBar.className = `h-full rounded-full transition-all duration-300 ${gStyle.bar}`;
+        el.kpiScoreBar.style.width = `${Math.max(0, Math.min(100, score))}%`;
+
+        const running = Number(data.running_containers || 0);
+        el.kpiContainers.textContent = String(running);
+        el.kpiContainersSub.textContent = running === 0 ? "No running containers" : running === 1 ? "1 active workload" : `${running} active workloads`;
+
+        const crit = Number(data.critical_count || 0);
+        const warn = Number(data.warning_count || 0);
+        el.kpiCritical.textContent = String(crit);
+        el.kpiCritical.className = `mt-2 text-3xl font-semibold tracking-tight tabular-nums ${crit > 0 ? "text-rose-400" : "text-slate-100"}`;
+
+        el.kpiWarnings.textContent = String(warn);
+        el.kpiWarnings.className = `mt-2 text-3xl font-semibold tracking-tight tabular-nums ${warn > 0 ? "text-amber-400" : "text-slate-100"}`;
+
+        const memUsed = Number(data.memory_used_mb || 0);
+        const memAlloc = Number(data.memory_allocated_mb || 0);
+        el.kpiMemUsed.textContent = formatNumber(memUsed, memUsed >= 100 ? 0 : 1);
+
+        if (memAlloc > 0) {
+          const pct = Math.min(100, (memUsed / memAlloc) * 100);
+          el.kpiMemAlloc.textContent = `/ ${formatNumber(memAlloc, memAlloc >= 100 ? 0 : 1)} MB`;
+          el.kpiMemBar.style.width = `${pct.toFixed(1)}%`;
+          el.kpiMemBar.className = `h-full rounded-full transition-all duration-300 ${pct >= 85 ? "bg-rose-500" : pct >= 65 ? "bg-amber-500" : "bg-sky-500"}`;
+          el.kpiMemSub.textContent = `${pct.toFixed(1)}% of allocated limit`;
+        } else {
+          el.kpiMemAlloc.textContent = "/ no limit";
+          el.kpiMemBar.style.width = "0%";
+          el.kpiMemSub.textContent = running === 0 ? "No active memory usage" : "MB used (no --memory caps set)";
+        }
+
+        if (!state.lastError) {
+          if (running === 0) {
+            setStatus("empty", "0 Containers");
+          } else {
+            setStatus("online", "Monitoring Live");
+          }
+        }
+      }
+
+      function syncContainerDropdown(metricsMap) {
+        const incoming = Object.keys(metricsMap || {});
+        if (!state.selectedContainer) {
+          state.knownContainers = incoming.sort();
+        } else {
+          const merged = new Set([...state.knownContainers, ...incoming]);
+          state.knownContainers = Array.from(merged).sort();
+        }
+
+        const currentVal = state.selectedContainer;
+        const fragment = document.createDocumentFragment();
+        const allOpt = document.createElement("option");
+        allOpt.value = "";
+        allOpt.textContent = "All containers";
+        fragment.appendChild(allOpt);
+
+        for (const name of state.knownContainers) {
+          const opt = document.createElement("option");
+          opt.value = name;
+          opt.textContent = name;
+          fragment.appendChild(opt);
+        }
+
+        el.containerFilter.replaceChildren(fragment);
+        if (currentVal && state.knownContainers.includes(currentVal)) {
+          el.containerFilter.value = currentVal;
+        } else if (currentVal) {
+          const tempOpt = document.createElement("option");
+          tempOpt.value = currentVal;
+          tempOpt.textContent = currentVal;
+          el.containerFilter.appendChild(tempOpt);
+          el.containerFilter.value = currentVal;
+        } else {
+          el.containerFilter.value = "";
+        }
+      }
+
+      function initCharts() {
+        Chart.defaults.color = "#94a3b8";
+        Chart.defaults.font.family = "Inter, ui-sans-serif, system-ui, sans-serif";
+        Chart.defaults.font.size = 11;
+
+        state.cpuChart = new Chart(el.cpuCanvas.getContext("2d"), {
+          type: "line",
+          data: { labels: [], datasets: [] },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: "index", intersect: false },
+            animation: { duration: 250 },
+            plugins: {
+              legend: {
+                display: true,
+                position: "bottom",
+                labels: {
+                  boxWidth: 10,
+                  boxHeight: 10,
+                  usePointStyle: true,
+                  pointStyle: "circle",
+                  padding: 14,
+                  color: "#cbd5e1",
+                },
+              },
+              tooltip: {
+                backgroundColor: "#0f172a",
+                borderColor: "#334155",
+                borderWidth: 1,
+                titleColor: "#e2e8f0",
+                bodyColor: "#cbd5e1",
+                padding: 10,
+                callbacks: {
+                  label: (ctx) => {
+                    const v = ctx.parsed.y;
+                    return v === null ? `${ctx.dataset.label}: —` : `${ctx.dataset.label}: ${v.toFixed(2)}%`;
+                  },
+                },
+              },
+            },
+            scales: {
+              x: {
+                grid: { color: "rgba(51, 65, 85, 0.35)" },
+                ticks: { maxTicksLimit: 7, maxRotation: 0 },
+              },
+              y: {
+                beginAtZero: true,
+                grid: { color: "rgba(51, 65, 85, 0.35)" },
+                ticks: { callback: (val) => `${val}%` },
+              },
+            },
+          },
+        });
+
+        state.memoryChart = new Chart(el.memCanvas.getContext("2d"), {
+          type: "bar",
+          data: { labels: [], datasets: [] },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: { duration: 250 },
+            plugins: {
+              legend: {
+                display: true,
+                position: "bottom",
+                labels: {
+                  boxWidth: 10,
+                  boxHeight: 10,
+                  padding: 14,
+                  color: "#cbd5e1",
+                },
+              },
+              tooltip: {
+                backgroundColor: "#0f172a",
+                borderColor: "#334155",
+                borderWidth: 1,
+                titleColor: "#e2e8f0",
+                bodyColor: "#cbd5e1",
+                padding: 10,
+                callbacks: {
+                  label: (ctx) => {
+                    const raw = ctx.raw;
+                    if (ctx.datasetIndex === 1 && Number(raw) === 0) {
+                      return `${ctx.dataset.label}: No limit set`;
+                    }
+                    return `${ctx.dataset.label}: ${formatNumber(raw, 2)} MB`;
+                  },
+                },
+              },
+            },
+            scales: {
+              x: {
+                grid: { display: false },
+                ticks: { maxRotation: 0, autoSkip: false },
+              },
+              y: {
+                beginAtZero: true,
+                grid: { color: "rgba(51, 65, 85, 0.35)" },
+                ticks: { callback: (val) => `${val} MB` },
+              },
+            },
+          },
+        });
+      }
+
+      function renderCharts(metricsMap) {
+        const entries = Object.entries(metricsMap || {}).filter(([, rows]) => Array.isArray(rows) && rows.length > 0);
+
+        if (entries.length === 0) {
+          el.cpuEmpty.classList.remove("hidden");
+          el.cpuEmpty.classList.add("flex");
+          el.memEmpty.classList.remove("hidden");
+          el.memEmpty.classList.add("flex");
+          el.cpuSampleCount.textContent = "";
+          el.memNote.textContent = "";
+          state.cpuChart.data.labels = [];
+          state.cpuChart.data.datasets = [];
+          state.cpuChart.update("none");
+          state.memoryChart.data.labels = [];
+          state.memoryChart.data.datasets = [];
+          state.memoryChart.update("none");
+          return;
+        }
+
+        el.cpuEmpty.classList.add("hidden");
+        el.cpuEmpty.classList.remove("flex");
+        el.memEmpty.classList.add("hidden");
+        el.memEmpty.classList.remove("flex");
+
+        // Align all container series on sorted unique UTC timestamps.
+        const tsSet = new Set();
+        let totalSamples = 0;
+        for (const [, rows] of entries) {
+          totalSamples += rows.length;
+          for (const r of rows) {
+            if (r.timestamp) tsSet.add(r.timestamp);
+          }
+        }
+        const sortedTs = Array.from(tsSet).sort((a, b) => {
+          const da = parseUtcTimestamp(a)?.getTime() ?? 0;
+          const db = parseUtcTimestamp(b)?.getTime() ?? 0;
+          return da - db;
+        });
+        const labels = sortedTs.map((ts) => formatLocalTime(ts, true));
+
+        const cpuDatasets = entries.map(([name, rows], idx) => {
+          const color = SERIES_COLORS[idx % SERIES_COLORS.length];
+          const byTs = new Map(rows.map((r) => [r.timestamp, Number(r.cpu_percent ?? 0)]));
+          return {
+            label: name,
+            data: sortedTs.map((ts) => (byTs.has(ts) ? byTs.get(ts) : null)),
+            borderColor: color,
+            backgroundColor: color,
+            borderWidth: 2,
+            tension: 0.25,
+            pointRadius: sortedTs.length === 1 ? 4 : 2,
+            pointHoverRadius: 5,
+            spanGaps: true,
+          };
+        });
+
+        el.cpuSampleCount.textContent = `${totalSamples} sample${totalSamples === 1 ? "" : "s"}`;
+        state.cpuChart.data.labels = labels;
+        state.cpuChart.data.datasets = cpuDatasets;
+        state.cpuChart.update("none");
+
+        // Latest Memory Used vs Allocated (MB) per container.
+        const memLabels = [];
+        const memUsedData = [];
+        const memLimitData = [];
+        let uncappedCount = 0;
+
+        for (const [name, rows] of entries) {
+          const latest = rows[rows.length - 1];
+          memLabels.push(name);
+          memUsedData.push(Number(latest.memory_mb ?? 0));
+          const lim = Number(latest.memory_limit_mb ?? 0);
+          memLimitData.push(lim);
+          if (lim <= 0) uncappedCount += 1;
+        }
+
+        el.memNote.textContent = uncappedCount > 0 ? `${uncappedCount} without cap` : "All capped";
+        state.memoryChart.data.labels = memLabels;
+        state.memoryChart.data.datasets = [
+          {
+            label: "Used (MB)",
+            data: memUsedData,
+            backgroundColor: "#38bdf8",
+            borderRadius: 4,
+            maxBarThickness: 42,
+          },
+          {
+            label: "Allocated (MB)",
+            data: memLimitData,
+            backgroundColor: "rgba(148, 163, 184, 0.35)",
+            borderColor: "rgba(148, 163, 184, 0.65)",
+            borderWidth: 1,
+            borderRadius: 4,
+            maxBarThickness: 42,
+          },
+        ];
+        state.memoryChart.update("none");
+      }
+
+      function renderAlerts(alerts) {
+        const list = Array.isArray(alerts) ? alerts : [];
+        el.alertsCount.textContent = String(list.length);
+
+        if (list.length === 0) {
+          el.alertsCount.className = "rounded-full border border-slate-700/80 bg-slate-800/80 px-2 py-0.5 text-[11px] font-medium text-slate-400 tabular-nums";
+          const empty = document.createElement("p");
+          empty.className = "text-xs text-slate-500";
+          empty.textContent = state.selectedContainer
+            ? `No anomalies detected for ${state.selectedContainer} in the recent window.`
+            : "No anomalies detected in the recent window.";
+          el.alertsStrip.replaceChildren(empty);
+          return;
+        }
+
+        el.alertsCount.className = "rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-300 tabular-nums";
+        const fragment = document.createDocumentFragment();
+
+        for (const alert of list) {
+          const card = document.createElement("div");
+          card.className = "min-w-[260px] max-w-[340px] shrink-0 rounded-lg border border-amber-500/25 bg-amber-500/5 p-3";
+
+          const top = document.createElement("div");
+          top.className = "flex items-center justify-between gap-2";
+
+          const nameEl = document.createElement("span");
+          nameEl.className = "truncate font-mono text-xs font-medium text-amber-200";
+          nameEl.textContent = alert.container_name || "unknown";
+
+          const zBadge = document.createElement("span");
+          zBadge.className = "shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-300 tabular-nums";
+          const zVal = Number(alert.z_score);
+          zBadge.textContent = Number.isFinite(zVal) ? `z ${zVal.toFixed(1)}` : "alert";
+
+          top.append(nameEl, zBadge);
+
+          const msg = document.createElement("p");
+          msg.className = "mt-1.5 text-xs leading-relaxed text-slate-300";
+          msg.textContent = alert.message || `${alert.metric_type}: ${alert.value}`;
+
+          const meta = document.createElement("div");
+          meta.className = "mt-2 flex items-center justify-between text-[10px] text-slate-500 tabular-nums";
+
+          const metricLabel = document.createElement("span");
+          metricLabel.textContent = alert.metric_type === "cpu_percent" ? "CPU %" : alert.metric_type === "memory_mb" ? "Memory MB" : String(alert.metric_type || "metric");
+
+          const timeLabel = document.createElement("span");
+          timeLabel.textContent = formatLocalDateTime(alert.timestamp);
+
+          meta.append(metricLabel, timeLabel);
+          card.append(top, msg, meta);
+          fragment.appendChild(card);
+        }
+
+        el.alertsStrip.replaceChildren(fragment);
+      }
+
+      function severityBadgeClasses(severity) {
+        switch (severity) {
+          case "CRITICAL":
+            return "border-rose-500/35 bg-rose-500/15 text-rose-300";
+          case "WARNING":
+            return "border-amber-500/35 bg-amber-500/15 text-amber-300";
+          case "HEALTHY":
+            return "border-emerald-500/35 bg-emerald-500/15 text-emerald-300";
+          default:
+            return "border-slate-700 bg-slate-800 text-slate-300";
+        }
+      }
+
+      async function copyText(text) {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(text);
+          return;
+        }
+        const textarea = document.createElement("textarea");
+        textarea.value = text;
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.focus();
+        textarea.select();
+        document.execCommand("copy");
+        document.body.removeChild(textarea);
+      }
+
+      function makeCopyButton(command) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-700 bg-slate-800/90 px-2.5 py-1 text-[11px] font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500/40";
+        btn.textContent = "Copy Fix";
+        let timer = null;
+
+        btn.addEventListener("click", async () => {
+          try {
+            await copyText(command);
+            btn.textContent = "Copied!";
+            btn.classList.remove("border-slate-700", "bg-slate-800/90", "text-slate-200");
+            btn.classList.add("border-emerald-500/40", "bg-emerald-500/15", "text-emerald-300");
+            if (timer) clearTimeout(timer);
+            timer = setTimeout(() => {
+              btn.textContent = "Copy Fix";
+              btn.classList.remove("border-emerald-500/40", "bg-emerald-500/15", "text-emerald-300");
+              btn.classList.add("border-slate-700", "bg-slate-800/90", "text-slate-200");
+            }, 1800);
+          } catch {
+            btn.textContent = "Failed";
+            setTimeout(() => {
+              btn.textContent = "Copy Fix";
+            }, 1800);
+          }
+        });
+
+        return btn;
+      }
+
+      function renderFindings(findings) {
+        state.latestFindings = Array.isArray(findings) ? findings : [];
+        const filtered = state.latestFindings.filter((f) => {
+          if (state.severityFilter && f.severity !== state.severityFilter) return false;
+          if (state.selectedContainer && f.container_name !== state.selectedContainer) return false;
+          return true;
+        });
+
+        el.findingsCount.textContent = `${filtered.length} item${filtered.length === 1 ? "" : "s"}`;
+
+        if (filtered.length === 0) {
+          const tr = document.createElement("tr");
+          const td = document.createElement("td");
+          td.colSpan = 5;
+          td.className = "px-5 py-12 text-center";
+
+          const title = document.createElement("p");
+          title.className = "text-sm font-medium text-slate-300";
+
+          const sub = document.createElement("p");
+          sub.className = "mt-1 text-xs text-slate-500";
+
+          const running = state.latestOverview?.running_containers ?? 0;
+          if (running === 0) {
+            title.textContent = "No running containers detected";
+            sub.textContent = "Start a Docker container and click Rescan Now to run security and cost audits.";
+          } else if (state.severityFilter || state.selectedContainer) {
+            title.textContent = "No findings match the current filter";
+            sub.textContent = "Try selecting All containers or clearing the severity filter.";
+          } else {
+            title.textContent = "All checks passed";
+            sub.textContent = "No security, configuration, or cost issues were reported on the latest scan.";
+          }
+
+          td.append(title, sub);
+          tr.appendChild(td);
+          el.findingsTbody.replaceChildren(tr);
+          return;
+        }
+
+        const fragment = document.createDocumentFragment();
+        for (const item of filtered) {
+          const tr = document.createElement("tr");
+          tr.className = "transition-colors hover:bg-slate-800/35";
+
+          const tdContainer = document.createElement("td");
+          tdContainer.className = "whitespace-nowrap px-5 py-3.5 align-top font-mono text-xs font-medium text-slate-200";
+          tdContainer.textContent = item.container_name || "—";
+
+          const tdSeverity = document.createElement("td");
+          tdSeverity.className = "whitespace-nowrap px-5 py-3.5 align-top";
+          const pill = document.createElement("span");
+          pill.className = `inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tracking-wide ${severityBadgeClasses(item.severity)}`;
+          pill.textContent = item.severity || "UNKNOWN";
+          tdSeverity.appendChild(pill);
+
+          const tdCategory = document.createElement("td");
+          tdCategory.className = "whitespace-nowrap px-5 py-3.5 align-top text-xs text-slate-400";
+          tdCategory.textContent = item.category || "—";
+
+          const tdIssue = document.createElement("td");
+          tdIssue.className = "max-w-xs px-5 py-3.5 align-top text-xs leading-relaxed text-slate-200";
+          tdIssue.textContent = item.issue || "—";
+
+          const tdFix = document.createElement("td");
+          tdFix.className = "min-w-[280px] px-5 py-3.5 align-top";
+          const fixWrap = document.createElement("div");
+          fixWrap.className = "flex items-start justify-between gap-2.5";
+
+          const cmdText = String(item.remediation_cmd || "").trim();
+          const codeEl = document.createElement("code");
+          codeEl.className = "block flex-1 break-words rounded-md border border-slate-800 bg-slate-950/70 px-2.5 py-1.5 font-mono text-[11px] leading-relaxed text-slate-300";
+          codeEl.textContent = cmdText || "No remediation command provided.";
+
+          fixWrap.appendChild(codeEl);
+          if (cmdText) {
+            fixWrap.appendChild(makeCopyButton(cmdText));
+          }
+          tdFix.appendChild(fixWrap);
+
+          tr.append(tdContainer, tdSeverity, tdCategory, tdIssue, tdFix);
+          fragment.appendChild(tr);
+        }
+
+        el.findingsTbody.replaceChildren(fragment);
+      }
+
+      async function fetchJson(url, options) {
+        const res = await fetch(url, options);
+        if (!res.ok) {
+          let detail = `${res.status} ${res.statusText}`;
+          try {
+            const body = await res.json();
+            if (body && body.detail) detail = body.detail;
+          } catch {
+            // Keep HTTP status detail.
+          }
+          const err = new Error(detail);
+          err.status = res.status;
+          throw err;
+        }
+        return res.json();
+      }
+
+      async function refreshAll({ showSpinner = false } = {}) {
+        if (state.isRefreshing) return;
+        state.isRefreshing = true;
+
+        try {
+          const metricsUrl = state.selectedContainer
+            ? `/api/metrics?container=${encodeURIComponent(state.selectedContainer)}`
+            : "/api/metrics";
+
+          const [overview, metricsPayload, findingsPayload] = await Promise.all([
+            fetchJson("/api/overview"),
+            fetchJson(metricsUrl),
+            fetchJson("/api/findings"),
+          ]);
+
+          state.lastError = null;
+          hideError();
+          renderOverview(overview);
+          syncContainerDropdown(metricsPayload.metrics);
+          renderCharts(metricsPayload.metrics);
+          renderAlerts(metricsPayload.alerts);
+          renderFindings(findingsPayload.findings);
+
+          el.lastUpdated.textContent = `Updated ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`;
+        } catch (err) {
+          state.lastError = err.message || "Network error";
+          setStatus("error", "Offline");
+          showError(
+            "Unable to load audit data",
+            `Check that the FastAPI server and Docker daemon are running (${state.lastError}).`
+          );
+          if (!state.latestOverview) {
+            renderCharts({});
+            renderAlerts([]);
+            renderFindings([]);
+          }
+        } finally {
+          state.isRefreshing = false;
+          if (!showSpinner) {
+            el.rescanBtn.disabled = false;
+          }
+        }
+      }
+
+      function setRescanLoading(loading) {
+        state.isScanning = loading;
+        el.rescanBtn.disabled = loading;
+        if (loading) {
+          el.rescanIcon.classList.add("animate-spin-slow");
+          el.rescanLabel.textContent = "Scanning…";
+        } else {
+          el.rescanIcon.classList.remove("animate-spin-slow");
+          el.rescanLabel.textContent = "Rescan Now";
+        }
+      }
+
+      async function triggerRescan() {
+        if (state.isScanning) return;
+        setRescanLoading(true);
+        try {
+          const updatedOverview = await fetchJson("/api/scan", { method: "POST" });
+          state.lastError = null;
+          hideError();
+          renderOverview(updatedOverview);
+          await refreshAll({ showSpinner: true });
+        } catch (err) {
+          state.lastError = err.message || "Scan failed";
+          const isDockerDown = err.status === 503;
+          setStatus("error", isDockerDown ? "Docker Offline" : "Scan Failed");
+          showError(
+            isDockerDown ? "Docker daemon is unavailable" : "Rescan failed",
+            isDockerDown
+              ? "Ensure Docker is running and /var/run/docker.sock is accessible, then try again."
+              : state.lastError
+          );
+        } finally {
+          setRescanLoading(false);
+        }
+      }
+
+      // Event bindings
+      el.rescanBtn.addEventListener("click", triggerRescan);
+      el.dismissError.addEventListener("click", hideError);
+
+      el.containerFilter.addEventListener("change", () => {
+        state.selectedContainer = el.containerFilter.value;
+        refreshAll();
+      });
+
+      document.querySelectorAll(".sev-filter").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.severityFilter = btn.dataset.sev || "";
+          document.querySelectorAll(".sev-filter").forEach((b) => {
+            const active = (b.dataset.sev || "") === state.severityFilter;
+            b.className = active
+              ? "sev-filter rounded-md bg-slate-800 px-2.5 py-1 font-medium text-slate-100 transition"
+              : "sev-filter rounded-md px-2.5 py-1 font-medium text-slate-400 transition hover:text-slate-200";
+          });
+          renderFindings(state.latestFindings);
+        });
+      });
+
+      // Boot
+      initCharts();
+      refreshAll();
+      setInterval(() => {
+        if (!state.isScanning) {
+          refreshAll();
+        }
+      }, REFRESH_INTERVAL_MS);
+    </script>
+  </body>
+</html>
